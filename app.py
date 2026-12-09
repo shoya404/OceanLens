@@ -6,6 +6,11 @@ import streamlit as st
 from oceanlens.data import DATA_NOTICE, SAMPLE_REFERENCE_DATE, load_data, summarize, summarize_observations
 from oceanlens.nlp import parse_query
 from oceanlens.noaa import DATA_SOURCE, NOAADataError, fetch_noaa_observations
+from oceanlens.chlorophyll import DATA_SOURCE as CHLOROPHYLL_SOURCE
+from oceanlens.chlorophyll_archive import (ARCHIVE_PATH, HistoricalChlorophyllError,
+                                           load_chlorophyll_archive)
+from oceanlens.salinity import DATA_SOURCE as SALINITY_SOURCE, SalinityDataError
+from oceanlens.sources import fetch_parameter_observations
 from oceanlens.visuals import regional_figure, time_series_figure
 
 st.set_page_config(page_title="OceanLens", page_icon=":material/waves:", layout="wide")
@@ -17,13 +22,20 @@ def cached_noaa_fetch(start_date: str, end_date: str, region_bboxes: dict):
     return fetch_noaa_observations(start_date, end_date, region_bboxes)
 
 
+@st.cache_data(ttl="1d", max_entries=12, show_spinner=False)
+def cached_parameter_fetch(parameter: str, start_date: str, end_date: str, region_bboxes: dict):
+    # Only successful DataFrames are cached; source exceptions propagate.
+    return fetch_parameter_observations(parameter, start_date, end_date, region_bboxes)
+
+
 def clear_noaa_cache():
     cached_noaa_fetch.clear()
+    cached_parameter_fetch.clear()
     st.session_state["refresh_noaa"] = True
 
 
 st.title(":material/waves: OceanLens")
-st.caption("Ask oceanographic questions and analyze gridded sea surface temperature observations.")
+st.caption("Ask questions about sea-surface temperature, chlorophyll-a, and salinity observations.")
 
 EXAMPLES = [
     "Compare average sea surface temperatures near India and Australia during August 2026.",
@@ -34,10 +46,10 @@ EXAMPLES = [
 ]
 with st.sidebar:
     st.header("Query settings")
-    source_choice = st.selectbox("Data source", [DATA_SOURCE, "Synthetic demonstration data"])
+    source_choice = st.selectbox("Data source", ["Live scientific data", "Synthetic SST demonstration data"])
     chosen = st.selectbox("Example query", ["Choose an example…"] + EXAMPLES)
     st.markdown("Operations: average, minimum, maximum, trend, regional comparison")
-    st.caption("NOAA requests are limited to 92 days per query. A request without dates defaults to the latest 30 final days.")
+    st.caption("Live sources are selected by parameter. SST and salinity requests are limited to 92 days; chlorophyll uses monthly composites.")
 
 default_query = chosen if chosen != "Choose an example…" else ""
 with st.form("ocean_query", border=False):
@@ -47,28 +59,40 @@ with st.form("ocean_query", border=False):
         placeholder="e.g. Compare India and Australia SST during August 2026",
     )
     run = st.form_submit_button("Analyze question", type="primary")
-if source_choice == DATA_SOURCE:
+if source_choice == "Live scientific data":
     st.button("Refresh NOAA data", on_click=clear_noaa_cache, icon=":material/refresh:")
 run = run or st.session_state.pop("refresh_noaa", False)
 
 if run:
     try:
-        reference_date = SAMPLE_REFERENCE_DATE if source_choice == "Synthetic demonstration data" else date.today()
+        reference_date = SAMPLE_REFERENCE_DATE if source_choice == "Synthetic SST demonstration data" else date.today()
         query = parse_query(question, reference_date=reference_date)
+        if source_choice == "Synthetic SST demonstration data" and query.parameter != "sea_surface_temperature":
+            raise ValueError("Synthetic demonstration data only contains SST; select live scientific data for chlorophyll-a or salinity.")
+        parameter_names = {"sea_surface_temperature": "Sea-surface temperature", "chlorophyll_a": "Chlorophyll-a concentration", "sea_water_salinity": "Sea-water salinity"}
+        parameter_name = parameter_names[query.parameter]
+        unit = {"sea_surface_temperature": "°C", "chlorophyll_a": "mg m⁻³", "sea_water_salinity": "1e-3"}[query.parameter]
+        source_name = {"sea_surface_temperature": DATA_SOURCE, "chlorophyll_a": CHLOROPHYLL_SOURCE, "sea_water_salinity": SALINITY_SOURCE}[query.parameter]
         st.subheader("Query interpretation")
         panel_left, panel_right = st.columns(2)
         with panel_left:
             st.write(f"**Detected intent:** {query.intent}")
             st.write(f"**Analysis operation:** {query.operation}")
-            st.write("**Parameter:** Sea surface temperature (°C)")
-        if source_choice == DATA_SOURCE:
+            st.write(f"**Parameter:** {parameter_name} ({unit})")
+        if source_choice == "Live scientific data":
             boxes = query.region_bboxes or {"Global ocean": {"lat_min": -89.875, "lat_max": 89.875,
                                                                "lon_min": 0.0, "lon_max": 360.0}}
             query.region_bboxes = boxes
             if not query.start_date and not query.end_date:
-                # Final daily files are archived with a typical ~14-day delay.
+                # Set a conservative default inside each source's final coverage.
                 effective_end = date.today() - timedelta(days=14)
-                effective_start = effective_end - timedelta(days=29)
+                if query.parameter == "chlorophyll_a":
+                    # Science-quality monthly mapped files can lag the daily
+                    # products substantially; default conservatively.
+                    effective_end = (date.today() - timedelta(days=270)).replace(day=1) - timedelta(days=1)
+                    effective_start = (effective_end.replace(day=1) - timedelta(days=335)).replace(day=1)
+                else:
+                    effective_start = effective_end - timedelta(days=29)
                 query.start_date, query.end_date = effective_start.isoformat(), effective_end.isoformat()
             query.validate()
             selected_regions = query.locations or ["Global ocean"]
@@ -77,45 +101,51 @@ if run:
                 st.write(f"**Selected date range:** {query.start_date} to {query.end_date}")
             with panel_right:
                 st.code(json.dumps(query.to_dict(), indent=2), language="json")
-            with st.status("Retrieving NOAA OISST v2.1 daily files…", expanded=True) as status:
+            with st.status(f"Retrieving {source_name} observations…", expanded=True) as status:
                 try:
-                    observations = cached_noaa_fetch(query.start_date, query.end_date, boxes)
-                except NOAADataError:
-                    status.update(label="NOAA retrieval failed.", state="error")
+                    observations = cached_parameter_fetch(query.parameter, query.start_date, query.end_date, boxes)
+                except (NOAADataError, HistoricalChlorophyllError, SalinityDataError):
+                    status.update(label=f"{source_name} retrieval failed.", state="error")
                     raise
-                status.update(label=f"Retrieved NOAA observations for {len(observations)} region-days.", state="complete")
+                status.update(label=f"Retrieved {len(observations)} regional time composites.", state="complete")
             result = summarize_observations(query, observations)
             if result["empty"]:
                 st.error(result["message"])
             else:
-                st.success("Data source: NOAA OISST v2.1 (real gridded observations; 0.25° daily analysis).")
+                historical_label = "Historical Data · " if query.parameter == "chlorophyll_a" else ""
+                st.success(f"{historical_label}Data source: {source_name} (real gridded observations).")
                 st.subheader("Statistical results")
                 metric_cols = st.columns(4)
-                metric_cols[0].metric("Average SST", f"{result['average_c']:.2f} °C")
-                metric_cols[1].metric("Minimum SST", f"{result['minimum_c']:.2f} °C")
-                metric_cols[2].metric("Maximum SST", f"{result['maximum_c']:.2f} °C")
+                metric_cols[0].metric(f"Average {parameter_name}", f"{result['average']:.3g} {unit}")
+                metric_cols[1].metric(f"Minimum {parameter_name}", f"{result['minimum']:.3g} {unit}")
+                metric_cols[2].metric(f"Maximum {parameter_name}", f"{result['maximum']:.3g} {unit}")
                 metric_cols[3].metric("Grid observations", f"{result['records']:,}")
                 if result["comparison_difference_c"] is not None:
-                    st.metric("Difference between regional averages", f"{result['comparison_difference_c']:.2f} °C")
-                with st.expander("NOAA data provenance"):
+                    st.metric("Difference between regional averages", f"{result['comparison_difference']:.3g} {unit}")
+                trend_key = "trend_c_per_year" if query.parameter == "sea_surface_temperature" else "trend_per_year"
+                if trend_key in result:
+                    st.metric(f"Trend ({unit}/year)", f"{result[trend_key]:.3g} {unit}/year")
+                with st.expander("Scientific data provenance"):
                     st.write(f"**Dataset/version:** {result['source']}")
-                    st.write(f"**Source:** https://www.ncei.noaa.gov/products/optimum-interpolation-sst")
+                    product_urls = {"sea_surface_temperature": "https://www.ncei.noaa.gov/products/optimum-interpolation-sst", "chlorophyll_a": "https://oceandata.sci.gsfc.nasa.gov/l3/", "sea_water_salinity": "https://oceanwatch.noaa.gov/cwn/products/sea-surface-salinity-near-real-time-smap.html"}
+                    st.write(f"**Product information:** {product_urls[query.parameter]}")
                     st.write(f"**Retrieved (UTC):** {result.get('retrieved_at', 'Not recorded')}")
-                    st.write(f"**Observation dates:** {result['start_date']} to {result['end_date']}")
+                    st.write(f"**Observation period:** {result['start_date']} to {result['end_date']}")
                     st.write(f"**Geographic regions:** {', '.join(result['regions'])}")
                     st.write(f"**Filtering:** approximate rectangular bounding boxes; no polygon coastline mask")
                     st.write(f"**Valid grid observations:** {result['records']:,} · **Units:** {result['units']}")
-                    st.caption("Daily source file URLs used for this result:")
+                    st.caption("Source URLs used for this result:")
                     st.code("\n".join(result.get("source_urls", [])), language="text")
                 chart_col, regional_col = st.columns([1.5, 1])
                 with chart_col:
-                    st.plotly_chart(time_series_figure(result["daily"], title="NOAA OISST daily regional mean"),
-                                    alt="Daily NOAA sea surface temperature by selected region")
+                    cadence = "monthly composites" if query.parameter == "chlorophyll_a" else "daily regional mean"
+                    st.plotly_chart(time_series_figure(result["daily"], title=f"{parameter_name} {cadence}", value_column=result["value_column"], units=unit),
+                                    alt=f"{parameter_name} observations by selected region")
                 with regional_col:
-                    st.plotly_chart(regional_figure(result["regional_average_c"], title="NOAA regional mean SST"),
-                                    alt="Average NOAA sea surface temperature for each selected region")
+                    st.plotly_chart(regional_figure(result["regional_average_c"], title=f"Regional mean {parameter_name.lower()}", units=unit),
+                                    alt=f"Average {parameter_name.lower()} for each selected region")
                 with st.expander("Preview daily regional observations"):
-                    st.dataframe(result["daily"], alt="Daily average sea surface temperature by region")
+                    st.dataframe(result["daily"], alt=f"{parameter_name} values by region and date")
         else:
             st.write(f"**Regions:** {', '.join(query.locations) if query.locations else 'All sample regions'}")
             st.write(f"**Date range:** {query.start_date or 'Dataset start'} to {query.end_date or 'Dataset end'}")
@@ -144,8 +174,8 @@ if run:
                                     alt="Synthetic average sea surface temperature by region")
                 with st.expander("Preview matching sample records"):
                     st.dataframe(result["data"].head(20), alt="Synthetic sample SST records")
-    except NOAADataError as exc:
-        st.error(f"NOAA data unavailable: {exc}", icon=":material/cloud_off:")
+    except (NOAADataError, HistoricalChlorophyllError, SalinityDataError) as exc:
+        st.error(f"Scientific data unavailable: {exc}", icon=":material/cloud_off:")
     except ValueError as exc:
         st.error(str(exc))
     except Exception as exc:
@@ -153,10 +183,14 @@ if run:
 
 st.divider()
 st.subheader("Dataset information")
-if source_choice == DATA_SOURCE:
-    st.write(f"**Selected source:** {DATA_SOURCE} · NOAA NCEI AVHRR-only NetCDF · 0.25° grid · daily · 1981-09-01 to present")
-    st.caption("NOAA files are fetched by date, parsed with xarray, filtered to geographic bounding boxes, and averaged over valid grid cells. SST is provided in °C.")
-    st.caption("Official source: https://www.ncei.noaa.gov/products/optimum-interpolation-sst")
+if source_choice == "Live scientific data":
+    st.write("**Available scientific datasets:** NOAA OISST v2.1 (daily, 0.25°, °C); local Historical NASA Aqua MODIS chlorophyll-a NetCDF archive (monthly, 4 km, mg m⁻³); NOAA CoastWatch SMAP salinity (daily, 0.25°, 1e-3).")
+    st.caption("SST and salinity are retrieved from their scientific sources. Chlorophyll-a queries read only the local archive and do not download data.")
+    try:
+        _, archive_metadata = load_chlorophyll_archive()
+        st.caption(f"Historical chlorophyll archive: {archive_metadata.get('coverage_start')} through {archive_metadata.get('coverage_end')} · {ARCHIVE_PATH}")
+    except HistoricalChlorophyllError:
+        pass
 else:
     df = load_data()
     info1, info2, info3 = st.columns(3)

@@ -1,10 +1,13 @@
+# Runtime dependencies used by OceanLens (including its NOAA/ERDDAP NetCDF paths).
 numpy>=1.26
 pandas>=2.1
 scikit-learn>=1.4
 spacy>=3.7
-streamlit>=1.32
+streamlit>=1.65
 plotly>=5.20
-pytest>=8.0
 xarray>=2024.1
 netCDF4>=1.6
 requests>=2.31
+
+# Test dependency; keeping it here makes the documented setup reproducible.
+pytest>=8.0

@@ -46,8 +46,7 @@ def test_query_validation_and_empty_input():
         parse_query("What was SST near Atlantis?")
     with pytest.raises(ValueError, match="don't recognize"):
         parse_query("What was SST in Atlantis in 2024?")
-    with pytest.raises(ValueError, match="supports sea surface temperature"):
-        parse_query("What was the ocean salinity near India in 2024?")
+    assert parse_query("What was the ocean salinity near India in 2024?").parameter == "sea_water_salinity"
 
 
 def test_analysis_returns_calculated_result():

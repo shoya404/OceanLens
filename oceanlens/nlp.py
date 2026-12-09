@@ -45,6 +45,12 @@ OPERATIONS = {"average": "average", "mean": "average", "typical": "average", "ma
               "max": "maximum", "highest": "maximum", "warmest": "maximum", "hottest": "maximum",
               "minimum": "minimum", "min": "minimum", "lowest": "minimum", "coldest": "minimum",
               "trend": "trend", "compare": "compare", "comparison": "compare", "contrast": "compare"}
+PARAMETER_ALIASES = {
+    "sea_surface_temperature": ["sea surface temperature", "sea surface temperatures", "sea surface temp", "sea surface temps", "surface temperature", "surface temperatures", "surface temp", "ocean temperature", "ocean temperatures", "ocean temp", "sea temperature", "sea temperatures", "water temperature", "water temperatures", "sst", "temperature", "temperatures"],
+    "chlorophyll_a": ["chlorophyll-a", "chlorophyll a", "chlorophyll", "chl-a", "chla"],
+    "sea_water_salinity": ["sea-water salinity", "sea water salinity", "sea surface salinity", "ocean salinity", "water salinity", "salinity", "sss"],
+}
+PARAMETER_UNITS = {"sea_surface_temperature": "°C", "chlorophyll_a": "mg m⁻³", "sea_water_salinity": "1e-3"}
 
 # Small labeled corpus, intentionally transparent and retrained at import so the
 # classifier is independently usable without a serialized model artifact.
@@ -108,13 +114,9 @@ def make_nlp() -> Any:
     patterns = []
     for alias in LOCATIONS:
         patterns.append({"label": "LOCATION", "pattern": alias})
-    for phrase in [
-        "sea surface temperature", "sea surface temperatures", "sea surface temp", "sea surface temps",
-        "surface temperature", "surface temperatures", "surface temp", "ocean temperature",
-        "ocean temperatures", "ocean temp", "sea temperature", "sea temperatures", "water temperature",
-        "water temperatures", "sst", "temperature", "temperatures",
-    ]:
-        patterns.append({"label": "PARAMETER", "pattern": phrase})
+    for parameter, phrases in PARAMETER_ALIASES.items():
+        for phrase in phrases:
+            patterns.append({"label": "PARAMETER", "pattern": phrase, "id": parameter})
     for phrase in sorted(set(OPERATIONS) | {"mean", "warmest", "coldest", "warming", "changed"}):
         patterns.append({"label": "OPERATION", "pattern": phrase})
     ruler.add_patterns(patterns)
@@ -139,8 +141,8 @@ class OceanQuery:
             raise ValueError(f"Unsupported intent: {self.intent}")
         if self.operation not in {"average", "maximum", "minimum", "trend", "compare"}:
             raise ValueError(f"Unsupported operation: {self.operation}")
-        if self.parameter != "sea_surface_temperature":
-            raise ValueError("Only sea surface temperature is supported")
+        if self.parameter not in PARAMETER_ALIASES:
+            raise ValueError("Supported parameters are sea surface temperature, chlorophyll-a, and sea-water salinity")
         if self.geography_method not in {"approximate_bbox", "polygon"}:
             raise ValueError("Unsupported geographic filtering method")
         if self.start_date and self.end_date and self.start_date > self.end_date:
@@ -252,8 +254,10 @@ def extract_entities(text: str, reference_date: date | None = None) -> dict[str,
             location = LOCATIONS.get(ent.text.lower())
             if location and location not in locations:
                 locations.append(location)
-        elif ent.label_ == "PARAMETER" and "sea_surface_temperature" not in parameters:
-            parameters.append("sea_surface_temperature")
+        elif ent.label_ == "PARAMETER":
+            parameter = ent.ent_id_ or "sea_surface_temperature"
+            if parameter not in parameters:
+                parameters.append(parameter)
         elif ent.label_ == "OPERATION":
             operation = OPERATIONS.get(ent.text.lower())
             if operation and operation not in operations:
@@ -267,15 +271,17 @@ def extract_entities(text: str, reference_date: date | None = None) -> dict[str,
 def parse_query(text: str, reference_date: date | None = None) -> OceanQuery:
     if not text or not text.strip():
         raise ValueError("Enter an ocean temperature question.")
-    if not re.search(r"\b(ocean|sea|sst|temperature|temperatures|regional|region|regions|water)\b", text, re.I):
-        raise ValueError("I couldn't identify an ocean temperature question. Try asking about SST, ocean temperature, or a region.")
+    if not re.search(r"\b(ocean|sea|sst|temperature|temperatures|regional|region|regions|water|salinity|chlorophyll|chla|chl-a)\b", text, re.I):
+        raise ValueError("I couldn't identify an oceanographic question. Try asking about SST, chlorophyll-a, salinity, or a region.")
     entities = extract_entities(text, reference_date)
     detected_locations = entities["locations"]
     operation_mentions = entities["operations"]
-    if re.search(r"\b(salinity|chlorophyll|wave height|wind speed|dissolved oxygen|acidity|pH)\b", text, re.I):
-        raise ValueError("OceanLens currently supports sea surface temperature queries only.")
+    if len(entities["parameters"]) > 1:
+        raise ValueError("Ask about one parameter at a time (SST, chlorophyll-a, or salinity).")
+    if re.search(r"\b(wave height|wind speed|dissolved oxygen|acidity|pH)\b", text, re.I):
+        raise ValueError("OceanLens supports SST, chlorophyll-a, and sea-water salinity only.")
     if not entities["parameters"]:
-        raise ValueError("Specify sea surface temperature (SST), ocean temperature, or a warming/cooling trend.")
+        raise ValueError("Specify sea surface temperature (SST), chlorophyll-a, or sea-water salinity.")
     intent = INTENT_MODEL.predict([text])[0]
     # Entity/word cue ensures a clearly stated operation is respected even if
     # the small demo classifier has a low-confidence phrasing.
@@ -297,6 +303,6 @@ def parse_query(text: str, reference_date: date | None = None) -> OceanQuery:
     start, end = entities["start_date"], entities["end_date"]
     country_regions = [loc for loc in detected_locations if loc in {"India", "Australia", "Japan", "Indonesia", "China", "Brazil", "New Zealand"}]
     query_intent = "regional_comparison" if len(country_regions) > 1 else intent
-    return OceanQuery(text=text.strip(), intent=query_intent, operation=operation,
+    return OceanQuery(text=text.strip(), intent=query_intent, parameter=entities["parameters"][0], operation=operation,
                       locations=detected_locations or None, start_date=start, end_date=end,
                       region_bboxes={loc: REGION_BBOXES[loc] for loc in detected_locations} or None).validate()

@@ -1,4 +1,34 @@
+# Python environments and bytecode
 .venv/
+venv/
 __pycache__/
-.pytest_cache/
 *.py[cod]
+
+# Test, coverage, and tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local secrets and environment configuration
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+secrets.toml
+
+# Generated local historical data (prepare explicitly; do not silently publish)
+/oceanlens/data/chlorophyll_historical.nc
+
+# Build outputs and logs
+build/
+dist/
+*.egg-info/
+*.log
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
