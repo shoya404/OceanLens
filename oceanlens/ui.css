@@ -1,0 +1,183 @@
+/* OceanLens visual layer. Streamlit keeps all widgets and interaction native. */
+.stApp {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(12, 74, 105, 0.26), transparent 38%),
+    linear-gradient(145deg, #06111f 0%, #071727 52%, #061421 100%);
+}
+
+.stApp::before,
+.stApp::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  width: 34rem;
+  height: 34rem;
+  border-radius: 50%;
+  filter: blur(88px);
+  opacity: 0.16;
+  will-change: transform;
+}
+
+.stApp::before {
+  top: -17rem;
+  left: -12rem;
+  background: #0e7490;
+  animation: ocean-drift-a 42s ease-in-out infinite alternate;
+}
+
+.stApp::after {
+  right: -17rem;
+  bottom: -19rem;
+  background: #0f766e;
+  animation: ocean-drift-b 52s ease-in-out infinite alternate;
+}
+
+@keyframes ocean-drift-a {
+  from { transform: translate3d(0, 0, 0) scale(0.9); }
+  to { transform: translate3d(5vw, 8vh, 0) scale(1.12); }
+}
+
+@keyframes ocean-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.05); }
+  to { transform: translate3d(-6vw, -5vh, 0) scale(0.92); }
+}
+
+/* Keyed native containers provide stable styling hooks without replacing widgets. */
+.st-key-oceanlens_header,
+.st-key-query_panel,
+.st-key-results_panel {
+  border-color: rgba(67, 151, 174, 0.27) !important;
+  border-radius: 20px !important;
+  background: linear-gradient(135deg, rgba(11, 34, 52, 0.82), rgba(8, 25, 41, 0.72)) !important;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(164, 227, 236, 0.035);
+}
+
+.st-key-oceanlens_header {
+  padding: clamp(1.1rem, 3vw, 2rem) clamp(1rem, 3vw, 2.2rem) !important;
+  margin-bottom: 1.1rem;
+}
+
+.st-key-oceanlens_header h1 {
+  letter-spacing: -0.045em;
+  font-weight: 720;
+  margin: 0.1rem 0 0.35rem;
+}
+
+.st-key-oceanlens_header [data-testid="stCaptionContainer"] p {
+  color: #55c5d0;
+  letter-spacing: 0.14em;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.st-key-query_panel {
+  padding: clamp(1rem, 2.6vw, 1.7rem) !important;
+  margin-bottom: 1.2rem;
+}
+
+.st-key-query_panel h3 {
+  margin-bottom: 0.15rem;
+}
+
+.st-key-query_panel input {
+  background-color: rgba(4, 17, 30, 0.72) !important;
+  border-color: rgba(83, 163, 183, 0.38) !important;
+  border-radius: 12px !important;
+}
+
+.st-key-query_panel input:focus {
+  border-color: #34b8c5 !important;
+  box-shadow: 0 0 0 1px rgba(52, 184, 197, 0.38) !important;
+}
+
+.st-key-ocean_query button[kind="primary"] {
+  min-height: 2.8rem;
+  border-radius: 11px;
+  box-shadow: 0 7px 22px rgba(4, 118, 140, 0.24);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.st-key-ocean_query button[kind="primary"]:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(4, 118, 140, 0.34);
+}
+
+.st-key-refresh_data button {
+  border-radius: 10px;
+  border-color: rgba(83, 163, 183, 0.38);
+}
+
+.st-key-results_panel {
+  padding: 0.35rem 1rem 0.75rem !important;
+  margin-bottom: 0.9rem;
+}
+
+[data-testid="stMetric"] {
+  min-height: 6rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid rgba(67, 151, 174, 0.23);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgba(12, 38, 57, 0.84), rgba(8, 27, 44, 0.76));
+}
+
+[data-testid="stMetricLabel"] p {
+  color: #a9c5d1;
+  font-size: 0.78rem;
+}
+
+[data-testid="stMetricValue"] {
+  color: #e8faff;
+  letter-spacing: -0.035em;
+}
+
+[data-testid="stSidebar"] {
+  border-right: 1px solid rgba(76, 144, 166, 0.22);
+}
+
+[data-testid="stAlert"] {
+  border-radius: 14px;
+}
+
+[data-testid="stStatusWidget"] {
+  border-radius: 14px;
+}
+
+@media (max-width: 700px) {
+  [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+    gap: 0.65rem !important;
+  }
+
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    flex: 1 1 100% !important;
+    min-width: 100% !important;
+  }
+
+  .st-key-oceanlens_header,
+  .st-key-query_panel {
+    border-radius: 15px !important;
+  }
+
+  .st-key-oceanlens_header h1 {
+    font-size: clamp(2rem, 9vw, 2.8rem);
+  }
+
+  [data-testid="stMetric"] {
+    min-height: auto;
+    padding: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
