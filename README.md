@@ -1,6 +1,6 @@
 # OceanLens
 
-OceanLens is a college demonstration application for asking oceanographic questions in plain English and analyzing gridded sea-surface temperature, salinity, and chlorophyll-a data. It combines a small scikit-learn intent classifier, spaCy rules, scientific NetCDF retrieval/processing, Pandas/NumPy statistics, and a Streamlit dashboard with Plotly visualizations.
+OceanLens is an application for asking oceanographic questions in plain English and analyzing gridded sea-surface temperature, salinity, and chlorophyll-a data. It combines a small scikit-learn intent classifier, spaCy rules, scientific NetCDF retrieval/processing, Pandas/NumPy statistics, and a Streamlit dashboard with Plotly visualizations.
 
 > **Data integrity:** NOAA SST and SMAP salinity are retrieved from their published NetCDF endpoints when a query is run. Chlorophyll-a queries read a separately prepared local historical archive. The archive is not included in this checkout, so chlorophyll queries are unavailable until it is prepared. The bundled CSV is explicitly labeled synthetic and is available only as an SST demonstration source. Synthetic values are never presented as scientific observations or used as fallback data.
 
