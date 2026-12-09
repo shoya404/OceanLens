@@ -136,16 +136,6 @@ streamlit run app.py
 
 The dashboard opens at the local address printed by Streamlit. No API key or secret is required by the current code. Live SST/salinity queries require network access to their public data endpoints.
 
-### Historical chlorophyll archive
-
-The archive is intentionally not fetched during a user query and is not included in this checkout. When network access is available, prepare it explicitly, choosing an end date that the ERDDAP product currently serves:
-
-```bash
-python scripts/prepare_chlorophyll_archive.py --start-date 2002-07-01 --end-date 2024-12-31
-```
-
-The script reports the actual archived date coverage and row count after successful preparation. The example end date is only an example and does not guarantee availability. Do not label or use the archive as live data: it is historical data prepared from the cited monthly product.
-
 ## Dependencies and configuration
 
 Runtime packages and minimum versions are listed in [`requirements.txt`](requirements.txt). They cover data processing, NLP, UI, HTTP, and NetCDF functionality used by the source. `pytest` is included for development/test installation. The app currently requires no credentials or configuration secrets. Do not commit local secrets if future integrations add them.
@@ -161,16 +151,6 @@ pytest -q
 **Inspected checkout result:** `29 passed` (the test suite was run during preparation). Tests exercise NLP/query generation, local synthetic-data calculations, mocked HTTP/NetCDF behavior, geographic/time filters, missing values, source dispatch, the chlorophyll archive using temporary fixtures, all supported chlorophyll operations, and failure cases. Tests do not depend on live NOAA availability and do not establish that production endpoints can currently be reached. The local historical archive is absent, so its successful real-world download/coverage has not been verified in this checkout.
 
 The measured small held-out NLP evaluation (`python -m oceanlens.evaluation`) currently reports 20 intent examples: accuracy 0.800, macro precision 0.843, macro recall 0.800, and macro F1 0.793. Entity exact-match scores on six queries are 1.000 for the tested location (7 entities), parameter (6), and normalized-date (6) cases. These are small, project-specific evaluation sets, not broad performance guarantees.
-
-## Streamlit Community Cloud deployment
-
-1. Push your own repository copy to GitHub when you are ready; this project has not been published by this preparation task.
-2. Sign in at [Streamlit Community Cloud](https://share.streamlit.io/) and choose **Create app**.
-3. Select the repository, branch, and `app.py` as the app file. The repository root contains `requirements.txt`.
-4. Choose a Python version supported by Community Cloud and compatible with the dependency versions; Python 3.12 is the practical target documented here. Review build and runtime logs after deployment.
-5. The app needs no secrets with the current configuration. If future changes require credentials, add them through Community Cloud's secrets interface and keep them out of Git.
-
-Official guidance: [Deploy an app](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy), [app dependencies](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies), and [secrets management](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management).
 
 **Chlorophyll deployment note:** the local archive file is excluded from Git by default because it is a generated scientific data file and may be large. A Cloud deployment without that file will show chlorophyll data as unavailable. Provision a verified archive to the deployed app or decide explicitly how to distribute it (including source terms and repository/storage size) before expecting chlorophyll queries to work there. Deployment has not been tested from this repository.
 
@@ -220,7 +200,3 @@ Potential follow-up work includes a vetted polygon-boundary dataset, more indepe
 - NASA Ocean Biology Processing Group, [OceanColor Level-3 products](https://oceandata.sci.gsfc.nasa.gov/l3/).
 - NOAA CoastWatch, [ERDDAP chlorophyll-a dataset](https://coastwatch.pfeg.noaa.gov/erddap/griddap/erdMH1chlamday_R2022SQ.html) and [SMAP salinity data](https://www.star.nesdis.noaa.gov/data/socd1/coastwatch/products/smap/).
 - Python ecosystem projects: [spaCy](https://spacy.io/), [scikit-learn](https://scikit-learn.org/), [xarray](https://xarray.dev/), [Streamlit](https://streamlit.io/), and [Plotly](https://plotly.com/python/).
-
-## License recommendation
-
-**Recommendation for consideration:** MIT is a straightforward permissive license for an educational code portfolio if you want others to reuse and adapt the original code. No license has been selected or included in this repository by this documentation change; the repository is not currently represented as MIT-licensed. Decide and add the appropriate license text before publication. Review the terms and redistribution conditions for third-party scientific data separately; a code license does not relicense NOAA/NASA source data.
